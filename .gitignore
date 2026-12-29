@@ -1,0 +1,5 @@
+tests/
+*.csv
+*.zip
+private*
+.env*
