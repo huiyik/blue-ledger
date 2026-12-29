@@ -324,7 +324,7 @@ function restore(s){
 }
 function settings(){
  pop('Settings & backup',btn('salary','Monthly take-home pay <b>'+rm(salary())+'</b>')+btn('manage','Manage categories and budgets')+btn('setup','Import private setup link')+btn('export','Export CSV backup')+btn('import','Import CSV backup')+`<input type="file" hidden style="display:none" accept=".csv,text/csv" id="file">
- <p class="hint">Your ledger is stored in this browser on this device. Clearing site data may erase it. Back up regularly and import only complete CSV files exported from Huiyik’s Finance Tracker.</p><p class="hint" id="offline">${offline}</p>`)
+ <p class="hint">Your ledger is stored in this browser on this device. Clearing site data may erase it. Back up regularly and import only complete CSV files exported from Huiyik’s Finance Tracker.</p><p class="hint" id="offline">${offline}</p><small>Version 7 · <a href="./update.html">Check for updates</a></small>`)
  $('#file').onchange=async e=>{
   const file=e.target.files[0];if(!file)return
   try{
@@ -406,7 +406,12 @@ async function register(){
  try{
   if(!('serviceWorker' in navigator)||location.protocol==='file:')return
   statusText('Preparing offline files…')
-  const reg=await navigator.serviceWorker.register('./sw.js')
+  const sw=navigator.serviceWorker
+  if(sw.controller)sw.addEventListener('controllerchange',()=>{
+   if(dialog.open)dialog.addEventListener('close',()=>location.reload(),{once:true})
+   else location.reload()
+  },{once:true})
+  const reg=await sw.register('./sw.js?release=7',{updateViaCache:'none'})
   reg.installing?.addEventListener('statechange',e=>{if(e.target.state==='redundant')statusText('Could not save offline files. Reconnect and refresh.')})
   await navigator.serviceWorker.ready
   statusText('Ready for offline use')

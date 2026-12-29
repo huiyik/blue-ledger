@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en-MY">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Update Huiyik’s Finance Tracker</title>
+<style>body{font:16px/1.6 system-ui;margin:12vh auto;padding:16px;max-width:420px;color:#142746;background:#f4f7fc}img{border-radius:14px}h1{font-size:23px}a{color:#205edc}</style>
+<img src="192.png" width="56" alt="">
+<h1>Huiyik’s Finance Tracker</h1>
+<p role="status">Updating the offline app. Your ledger stays on this device.</p>
+<a href="./update.html" hidden>Try again</a>
+<script>
+async function refresh(){
+ try{
+  const sw=navigator.serviceWorker
+  if(!sw)return location.replace('./index.html?release=7')
+  const reg=await sw.register('./sw.js?release=7',{updateViaCache:'none'})
+  const worker=reg.installing||reg.waiting||reg.active
+  if(!worker)throw Error()
+  await new Promise((resolve,reject)=>{
+   const timer=setTimeout(reject,30000)
+   function check(){
+    if(worker.state==='activated'){clearTimeout(timer);resolve()}
+    if(worker.state==='redundant'){clearTimeout(timer);reject()}
+   }
+   worker.addEventListener('statechange',check)
+   check()
+  })
+  location.replace('./')
+ }catch{
+  document.querySelector('p').textContent='Update unavailable. Check your connection and try again. Your records are unchanged.'
+  document.querySelector('a').hidden=false
+ }
+}
+refresh()
+</script>
+</html>

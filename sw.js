@@ -1,8 +1,15 @@
-const prefix='blueledger-'+self.registration.scope+'-',cacheName=prefix+'v6'
+const prefix='blueledger-'+self.registration.scope+'-',cacheName=prefix+'v7'
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  try{
   const cache=await caches.open(cacheName)
-  await cache.addAll(['./','index.html','style.css','scene.svg','app.js','manifest.json','180.png','192.png','512.png'])
+  const files=['./','index.html','style.css','scene.svg','app.js','manifest.json','180.png','192.png','512.png']
+  await Promise.all(files.map(async file=>{
+   const url=new URL(file,self.registration.scope)
+   url.searchParams.set('release','7')
+   const response=await fetch(url,{cache:'reload'})
+   if(!response.ok)throw Error('Missing '+file)
+   await cache.put(file,response)
+  }))
   await self.skipWaiting()
  }catch(err){console.error('Offline cache failed',err);throw err}
 })()))
