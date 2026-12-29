@@ -25,3 +25,6 @@ summary b{margin-left:auto;overflow-wrap:anywhere}
 summary:after{content:'⌄';color:#456391}
 details[open] summary:after{transform:rotate(180deg)}
 .payday{margin-top:4px}
+@media(min-width:761px) and (max-width:930px){.actions span{display:none}.actions .primary{padding:0 12px;margin:0}.actions{gap:0}#month{gap:0}}
+@media(max-width:460px){.tile .name{font-size:14px;overflow-wrap:anywhere}.amount{flex-shrink:0}.amount small{display:block;margin:0}.line{font-size:11.5px}.schedule{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:365px){.amount{font-size:15px}.tile .name{font-size:13px}.line{font-size:10.5px}.manage{font-size:12px}.stash .row{flex-wrap:wrap}form{padding:16px}}
