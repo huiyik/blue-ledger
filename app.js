@@ -23,31 +23,50 @@ const icon=k=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="c
 document.querySelectorAll('[data-i]').forEach(b=>b.insertAdjacentHTML('afterbegin',icon(b.dataset.i)))
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const pad=n=>String(n).padStart(2,'0')
-function today(d=new Date()){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+const malaysia=()=>new Date(Date.now()+8*3600000).toISOString().slice(0,10)
+function today(d){if(!d)return malaysia();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
 const current=()=>today().slice(0,7), label=m=>m.slice(0,4)+'年'+Number(m.slice(5))+'月'
 const fixed=n=>(n/100).toFixed(2), rm=n=>'RM '+fixed(n).replace(/\B(?=(\d{3})+\.)/g,',')
 const id=()=>Date.now().toString(36)+Math.random().toString(36).slice(2)
 const seeds=[['food','上班日饭钱'],['bowl','周末饭钱'],['cup','加餐'],['gas','油钱'],['road','过路费'],['park','停车费'],['home','房租'],['heart','给家里'],['shield','医药卡保险'],['cloud','iCloud'],['star','Claude 订阅'],['car','车子保养']]
 const palette=['2262ce e8f1ff','dd7217 fff0de','8a50d6 f2eaff','078976 dcf7f0','4863d5 e9edff','0784ad e0f5ff','b07821 fff2d8','da526f ffe7ef']
+// Explicit payroll calendar. Do not infer working days from weekends.
+const payDates=[28,25,30,29,28,29,29,27,29,27,29,30].map((day,i)=>'2027-'+pad(i+1)+'-'+day)
+const dueAt=date=>Date.parse(date+'T12:00:00+08:00')
+const payDate=m=>payDates.find(date=>date.startsWith(m))
 const KEY='blueledger.v1:'+new URL('.',location.href).pathname
-let month=current(), clockMonth=month, data={defaults:Array(14).fill(0),salary:[],cats:seeds.map(([key,name])=>({key,name,kind:key==='car'?'储蓄':'支出',start:'0000-00',end:'',rates:[]})),logs:[]}, raw=null, locked=false,timer
+let month=current(), clockMonth=month, data={income:{},defaults:Array(14).fill(0),salary:[],cats:seeds.map(([key,name])=>({key,name,kind:key==='car'?'储蓄':'支出',start:'0000-00',end:'',rates:[]})),logs:[]}, raw=null, locked=false,timer
 function message(s){
  if(dialog.open){$('#error').textContent=s;return}
  clearTimeout(timer);$('#toast').hidden=false;$('#toast').textContent=s;timer=setTimeout(()=>$('#toast').hidden=true,3500)
 }
 try{raw=localStorage.getItem(KEY);if(raw!==null)data=validate(JSON.parse(raw))}
 catch{locked=true;alert('无法读取本地账本。为保护原数据，当前仅显示默认预算并暂停写入。请检查浏览器存储权限后刷新。')}
-function save(change,msg='已保存',target=month){
+function accrue(d,now){
+ let added=0
+ for(const date of payDates){
+  if(now<dueAt(date)||Object.hasOwn(d.income,date))continue
+  const n=rate(d.salary,date.slice(0,7),d.defaults[0])
+  if(n>0){d.income[date]=n;added++}
+ }
+ return added
+}
+function save(change,msg='已保存',target=month,automatic=false){
  try{
   if(locked)throw Error()
   if(localStorage.getItem(KEY)!==raw)return message('其他页面已修改账本，请刷新后重试。')
   const copy=structuredClone(data)
+  const now=Date.now()
+  accrue(copy,now)
   change(copy)
+  accrue(copy,now)
   const next=JSON.stringify(validate(copy))
   localStorage.setItem(KEY,next)
   raw=next;data=copy
  }catch{return message('保存失败，原数据未更改。请检查存储空间和权限。')}
- dialog.close();month=target;render();message(msg)
+ if(!automatic)dialog.close()
+ month=target;render()
+ if(!automatic||!dialog.open)message(msg)
 }
 function active(c,m){return c.start<=m&&(!c.end||m<c.end)}
 const cat=k=>data.cats.find(c=>c.key===k)
@@ -64,6 +83,9 @@ function budget(c){
 const salary=()=>rate(data.salary,month,data.defaults[0])
 function render(){
  $('#period').innerHTML=icon('cal')+label(month)
+ const date=payDate(month)
+ const received=date?(data.income[date]||0):salary()
+ const status=date?(received?'已到账':salary()?'预计到账':'请设置薪水'):''
  const sums=new Map()
  for(const l of data.logs)if(l.date.startsWith(month))sums.set(l.key,(sums.get(l.key)||0)+l.n)
  let spent=0,total=0,groups={支出:'',储蓄:''}
@@ -80,8 +102,9 @@ function render(){
   <div class="line"><span>${saving?'目标':'预算'} ${rm(b)}</span><span>${saving?'已存':'已花费'} ${rm(used)}</span></div></button>`
  })
  $('main').innerHTML=`<section class="hero"><label>薪水余额 <button data-a="salary" aria-label="修改薪水">${icon('edit')}</button></label>
- <div class="big"><small>RM</small>${rm(salary()-spent).slice(3)}</div>
- <div class="stats">${[['到手薪水',salary()],['已花费',spent],['预算剩余',total-spent]].map(([t,n])=>`<div><label>${t}</label><b>${rm(n)}</b></div>`).join('')}</div></section>
+ <div class="big"><small>RM</small>${rm(received-spent).slice(3)}</div>
+ ${date?`<div class="payday">${date.slice(5).replace('-','月')}日 12:00 · ${status}${!received&&salary()?' '+rm(salary()):''}</div>`:''}
+ <div class="stats">${[[date?'薪水收入':'到手薪水',received],['已花费',spent],['预算剩余',total-spent]].map(([t,n])=>`<div><label>${t}</label><b>${rm(n)}</b></div>`).join('')}</div></section>
  <h2>分类预算<button class="manage" data-a="manage">${icon('edit')}管理分类</button></h2><section class="grid">${groups.支出||'暂无支出分类'}</section>
  <h2>储蓄<small>不计入已花费</small></h2><section class="grid">${groups.储蓄||'暂无储蓄分类'}</section>`
 }
@@ -115,11 +138,12 @@ function entry(key,log){
  options();$('#date').onchange=options;$('#money').focus();$('#money').select()
 }
 function historyList(k,all=false){
- const list=data.logs.filter(x=>(!k||x.key===k)&&(all||x.date.startsWith(month))).reverse().sort((a,b)=>b.date.localeCompare(a.date))
+ const income=Object.entries(data.income).map(([date,n])=>({date,n,income:true}))
+ const list=[...data.logs,...(k?[]:income)].filter(x=>(!k||x.key===k)&&(all||x.date.startsWith(month))).reverse().sort((a,b)=>b.date.localeCompare(a.date))
  pop(k?cat(k).name:'记账记录',`<div class="row">${btn('local',label(month),k,all?'':'primary')}${btn('all','所有月份',k,all?'primary':'')}</div>
  ${k?btn('editCat','修改分类和预算 '+icon('edit'),k):''}
- <p class="hint">共 ${list.length} 笔 · 点击记录可编辑或删除</p>
- ${list.map(l=>btn('edit',`<span>${esc(l.note||cat(l.key).name)}<br><small>${l.date} · ${esc(cat(l.key).name)} · ${cat(l.key).kind}</small></span><b>${rm(l.n)}</b>`,l.id)).join('')}${btn('add','＋ 记一笔',k,'primary')}`)
+ <p class="hint">共 ${list.length} 笔 · 支出和储蓄可点击编辑或删除</p>
+ ${list.map(l=>l.income?`<div class="row item"><span>薪水收入<br><small>${l.date} 12:00 · 自动入账</small></span><b class="credit">+ ${rm(l.n)}</b></div>`:btn('edit',`<span>${esc(l.note||cat(l.key).name)}<br><small>${l.date} · ${esc(cat(l.key).name)} · ${cat(l.key).kind}</small></span><b>${rm(l.n)}</b>`,l.id)).join('')}${btn('add','＋ 记一笔',k,'primary')}`)
 }
 const effective=()=>`<p class="hint">从 ${label(month)} 起生效，直到下一次已设定的调整。</p>`
 function update(arr,n){const r=arr.find(x=>x.m===month);if(r)r.n=n;else arr.push({m:month,n})}
@@ -148,6 +172,9 @@ function validate(d){
   for(const r of arr){check(validMonth(r.m)&&!months.has(r.m)&&number(r.n));months.add(r.m)}
  }
  check(Array.isArray(d.defaults)&&d.defaults.length===14&&d.defaults.every(number))
+ if(d.income===undefined)d.income={}
+ check(d.income&&typeof d.income==='object'&&!Array.isArray(d.income))
+ for(const [date,n] of Object.entries(d.income))check(payDates.includes(date)&&number(n)&&n>0&&dueAt(date)<=Date.now())
  rates(d.salary)
  const map=new Map(),ids=new Set()
  for(const c of d.cats){
@@ -172,6 +199,7 @@ function download(){
    for(const r of c.rates)rows.push(['预算',c.key,'','',r.m,'',fixed(r.n),'',''])
   }
   for(const r of data.salary)rows.push(['薪水','','','',r.m,'',fixed(r.n),'',''])
+  for(const [date,n] of Object.entries(data.income))rows.push(['薪水收入','','','收入',date,'',fixed(n),'12:00 +08:00',''])
   for(const l of data.logs)rows.push(['流水',l.key,protect(cat(l.key).name),cat(l.key).kind,l.date,'',fixed(l.n),protect(l.note),l.id])
   rows.push(['结束','','','','','','','',String(rows.length)])
   const csv=rows.map(row=>row.map(v=>'"'+v.replaceAll('"','""')+'"').join(',')).join('\r\n')
@@ -198,26 +226,30 @@ function restore(s){
  const meta=rows.shift()
  if(meta[0]!=='BlueLedger1')throw Error()
  const defaults=meta[7]?meta[7].split('|').map(Number):[cents(meta[6]),...data.defaults.slice(1)]
- const d={defaults,salary:[],cats:[],logs:[]}
+ const d={defaults,income:{},salary:[],cats:[],logs:[]}
  for(const row of rows){
   if(row.length!==9)throw Error()
   const [t,key,name,kind,date,end,val,note,id]=row
   if(t==='分类')d.cats.push({key,name:name.replace(/^'/,''),kind,start:date,end,rates:[]})
   else if(t==='预算')d.cats.find(c=>c.key===key).rates.push({m:date,n:cents(val)})
   else if(t==='薪水')d.salary.push({m:date,n:cents(val)})
+  else if(t==='薪水收入'){
+   if(!payDates.includes(date)||Object.hasOwn(d.income,date))throw Error()
+   d.income[date]=cents(val)
+  }
   else if(t==='流水')d.logs.push({id,key,date,n:cents(val),note:note.replace(/^'/,'')})
   else throw Error()
  }
  return validate(d)
 }
 function settings(){
- pop('设置与备份',btn('salary','到手薪水 <b>'+rm(salary())+'</b>')+btn('manage','管理分类与预算')+btn('setup','导入私人初始化链接')+btn('export','导出 CSV 备份')+btn('import','导入 CSV 备份')+`<input type="file" hidden style="display:none" accept=".csv,text/csv" id="file">
+ pop('设置与备份',btn('salary','每月到手薪水 <b>'+rm(salary())+'</b>')+btn('manage','管理分类与预算')+btn('setup','导入私人初始化链接')+btn('export','导出 CSV 备份')+btn('import','导入 CSV 备份')+`<input type="file" hidden style="display:none" accept=".csv,text/csv" id="file">
  <p class="hint">账本只保存在此设备的浏览器内。清除网站数据可能丢失记录，请定期导出备份。导入仅支持本应用导出的完整 CSV。</p><p class="hint" id="offline">${offline}</p>`)
  $('#file').onchange=async e=>{
   const file=e.target.files[0];if(!file)return
   try{
    const d=restore(await file.text())
-   pop('恢复备份',`备份包含 ${d.cats.length} 个分类、${d.logs.length} 笔记录。导入将覆盖当前全部月份的数据，建议先导出当前账本。`,'确认覆盖',()=>save(x=>Object.assign(x,d),'已恢复备份'))
+   pop('恢复备份',`备份包含 ${d.cats.length} 个分类、${d.logs.length+Object.keys(d.income).length} 笔记录。导入将覆盖当前全部月份的数据，建议先导出当前账本。`,'确认覆盖',()=>save(x=>Object.assign(x,d),'已恢复备份'))
   }catch{message('读取失败，请选择完整、未经修改的小蓝账本 CSV。');e.target.value=''}
  }
 }
@@ -239,7 +271,7 @@ document.addEventListener('click',e=>{
  case 'add':entry(k);break
  case 'edit':entry('',data.logs.find(x=>x.id===k));break
  case 'remove':pop('删除这笔记录？','删除后将重新计算余额。','确认删除',()=>save(d=>d.logs=d.logs.filter(l=>l.id!==k),'记录已删除'));break
- case 'salary':pop('修改到手薪水','每月薪水（RM）'+money(fixed(salary()))+effective(),'保存',()=>amount(n=>save(d=>update(d.salary,n))));break
+ case 'salary':pop('修改到手薪水','每月薪水（RM）'+money(fixed(salary()))+effective()+'<p class="hint">2027 年按下表在马来西亚时间中午 12:00 自动入账。已到账金额不随调薪改变，其他年份沿用原月薪计算方式。</p><div class="schedule">'+payDates.map(date=>`<small>${date.slice(5).replace('-','月')}日</small>`).join('')+'</div>','保存',()=>amount(n=>save(d=>update(d.salary,n))));break
  case 'manage':pop('管理分类',btn('editCat','＋ 新增分类','','primary')+data.cats.filter(x=>active(x,month)).map(x=>btn('editCat',`<span>${esc(x.name)} · ${x.kind}</span><b>${rm(budget(x))}</b>`,x.key)).join(''));break
  case 'editCat':editCat(c);break
  case 'deleteCat':
@@ -255,12 +287,33 @@ document.addEventListener('click',e=>{
  case 'import':$('#file').click();break
  }
 })
+function syncIncome(){
+ if(locked)return
+ const now=Date.now()
+ if(payDates.some(date=>now>=dueAt(date)&&!data.income[date]&&rate(data.salary,date.slice(0,7),data.defaults[0])>0)){
+  save(()=>{},'薪水已入账',month,true)
+ }
+}
+let alarm
 function rollover(){
+ clearTimeout(alarm)
+ const now=Date.now()
+ const next=payDates.map(dueAt).find(t=>t>now)
+ alarm=setTimeout(rollover,next?Math.min(30000,next-now):30000)
+ syncIncome()
  const m=current()
  if(clockMonth!==m&&!dialog.open){if(month===clockMonth){month=m;render()}clockMonth=m}
 }
-setInterval(rollover,30000);document.addEventListener('visibilitychange',rollover);dialog.onclose=rollover
+window.addEventListener('storage',e=>{
+ if(e.key!==KEY||dialog.open||!e.newValue)return
+ try{data=validate(JSON.parse(e.newValue));raw=e.newValue;render()}
+ catch{message('其他页面的数据读取失败，请刷新。')}
+})
+window.addEventListener('pageshow',rollover)
+window.addEventListener('focus',rollover)
+document.addEventListener('visibilitychange',rollover);dialog.onclose=rollover
 render()
+rollover()
 let offline='离线功能需要 HTTPS 或 localhost。'
 function statusText(t){offline=t;if($('#offline'))$('#offline').textContent=t}
 async function register(){
