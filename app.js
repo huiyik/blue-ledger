@@ -271,7 +271,7 @@ function download(){
   for(const l of data.logs)rows.push(['Entry',l.key,protect(cat(l.key).name),cat(l.key).kind,l.date,'',fixed(l.n),protect(l.note),l.id])
   rows.push(['End','','','','','','','',String(rows.length)])
   const csv=rows.map(row=>row.map(v=>'"'+v.replaceAll('"','""')+'"').join(',')).join('\r\n')
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff',csv],{type:'text/csv;charset=utf-8'}));a.download='Blue Ledger-'+today()+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff',csv],{type:'text/csv;charset=utf-8'}));a.download='Huiyik’s Finance Tracker-'+today()+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
  }catch{message('Export failed. Check your browser download permissions.')}
 }
 function parseCSV(s){
@@ -318,13 +318,13 @@ function restore(s){
 }
 function settings(){
  pop('Settings & backup',btn('salary','Monthly take-home pay <b>'+rm(salary())+'</b>')+btn('manage','Manage categories and budgets')+btn('setup','Import private setup link')+btn('export','Export CSV backup')+btn('import','Import CSV backup')+`<input type="file" hidden style="display:none" accept=".csv,text/csv" id="file">
- <p class="hint">Your ledger is stored in this browser on this device. Clearing site data may erase it. Back up regularly and import only complete CSV files exported from Blue Ledger.</p><p class="hint" id="offline">${offline}</p>`)
+ <p class="hint">Your ledger is stored in this browser on this device. Clearing site data may erase it. Back up regularly and import only complete CSV files exported from Huiyik’s Finance Tracker.</p><p class="hint" id="offline">${offline}</p>`)
  $('#file').onchange=async e=>{
   const file=e.target.files[0];if(!file)return
   try{
    const d=restore(await file.text())
    pop('Restore backup',`This backup contains ${d.cats.length} categories and ${d.logs.length+Object.keys(d.income).length} entries. Restoring it replaces all months. Export your current ledger first.`,'Replace all data',()=>save(x=>Object.assign(x,d),'Backup restored'))
-  }catch{message('Could not read this file. Select an original, unmodified Blue Ledger CSV backup.');e.target.value=''}
+  }catch{message('Could not read this file. Select an original, unmodified Huiyik’s Finance Tracker CSV backup.');e.target.value=''}
  }
 }
 document.addEventListener('click',e=>{
