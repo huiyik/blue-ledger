@@ -33,3 +33,7 @@ nav strong{line-height:1.15}
 nav strong img{flex:none}
 @media(max-width:520px){.actions span{display:none}nav strong{font-size:clamp(15px,4.4vw,18px);gap:8px}}
 @media(min-width:761px) and (max-width:960px){nav strong{font-size:17px}}
+
+.pending{padding:13px 16px;background:#e7efff;border-radius:15px;color:#234e91;font-size:13px;margin-top:13px}
+.pending b{display:block;font-size:15px;margin-bottom:2px}
+.pending .manage{padding:0;text-decoration:underline;min-height:36px}

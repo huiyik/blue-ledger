@@ -35,7 +35,7 @@ const seeds=[['food','Workday meals'],['bowl','Weekend meals'],['cup','Snacks'],
 const legacyNames=['上班日饭钱','周末饭钱','加餐','油钱','过路费','停车费','房租','给家里','医药卡保险','iCloud','Claude 订阅','车子保养']
 const palette=['2262ce e8f1ff','dd7217 fff0de','8a50d6 f2eaff','078976 dcf7f0','4863d5 e9edff','0784ad e0f5ff','b07821 fff2d8','da526f ffe7ef']
 // Explicit payroll calendar. Do not infer working days from weekends.
-const payDates=[28,25,30,29,28,29,29,27,29,27,29,30].map((day,i)=>'2027-'+pad(i+1)+'-'+day)
+const payDates=['2026-12-30',...[28,25,30,29,28,29,29,27,29,27,29,30].map((day,i)=>'2027-'+pad(i+1)+'-'+day)]
 const dueAt=date=>Date.parse(date+'T00:00:00+08:00')
 function nextMonth(m){
  const n=Number(m.slice(5))
@@ -94,12 +94,12 @@ const cat=k=>data.cats.find(c=>c.key===k)
 function rate(arr,m,fallback){
  return arr.filter(r=>r.m<=m).sort((a,b)=>b.m.localeCompare(a.m))[0]?.n??fallback
 }
-function budget(c){
+function budget(c,m=month){
  const i=seeds.findIndex(x=>x[0]===c.key)
  let d=i<0?0:data.defaults[i+1]
- if(c.key==='cloud'&&Number(month.slice(5))>5)d=data.defaults[13]
- if(c.key==='star'&&!month.endsWith('-01'))d=0
- return rate(c.rates,month,d)
+ if(c.key==='cloud'&&Number(m.slice(5))>5)d=data.defaults[13]
+ if(c.key==='star'&&!m.endsWith('-01'))d=0
+ return rate(c.rates,m,d)
 }
 // Salary changes keep their original payday-month keys for existing backups.
 const salaryMonth=()=>payDate(month)?.slice(0,7)||month
@@ -148,27 +148,33 @@ function render(){
  $('#period').innerHTML=icon('cal')+label(month)
  const date=payDate(month)
  const received=date?(data.income[date]||0):nextPay(month)?0:salary()
- const status=date?(received?'Paid':salary()?'Expected':'Set your salary'):''
+ const initial=month===payDates[0].slice(0,7)
+ const pending=initial||Boolean(date&&!received)
+ const start=initial?payDates[0]:date
+ const planned=initial?payPeriod(start):month
+ const waiting=pending&&Date.now()<dueAt(start)
+ const status=waiting?'Payday · '+dayLabel(start)+' '+start.slice(0,4)+' · 00:00 MYT':initial?'Before first payday':pending?'Awaiting salary':cycleText(month)+' · Paid'
  const sums=new Map()
  for(const l of data.logs)if(periodOf(l)===month)sums.set(l.key,(sums.get(l.key)||0)+l.n)
  let spent=0,total=0,groups={Expense:'',Savings:''}
  data.cats.forEach((c,i)=>{
   if(!active(c,month)&&!sums.has(c.key))return
-  const used=sums.get(c.key)||0,b=active(c,month)?budget(c):0,left=b-used,saving=c.kind==='Savings'
+  const used=sums.get(c.key)||0,b=!pending&&active(c,month)?budget(c):0,left=b-used,saving=c.kind==='Savings'
   if(!saving){spent+=used;total+=b}
   const [ink,bg]=palette[i%8].split(' ')
-  const warn=left<0?'--tone:#ce3346;--bar:#ea4558':left*5<b?'--tone:#986000;--bar:#ffbd19':''
+  const warn=pending?'':left<0?'--tone:#ce3346;--bar:#ea4558':left*5<b?'--tone:#986000;--bar:#ffbd19':''
   groups[c.kind]+=`<button class="tile" style="${warn}" data-a="detail" data-key="${c.key}">
   <div><span class="badge" style="--ink:#${ink};--bg:#${bg}">${icon(seeds.some(x=>x[0]===c.key)?c.key:'tag')}</span><span class="name">${esc(c.name)}</span>
-  <span class="amount"><small>${left<0?(saving?'Above goal':'Over'):saving?'To save':'Remaining'}</small>${rm(Math.abs(left))}</span></div>
-  <div class="track"><i style="width:${used?Math.min(100,100*used/b):0}%"></i></div>
-  <div class="line"><span>${saving?'Goal':'Budget'} ${rm(b)}</span><span>${saving?'Saved':'Spent'} ${rm(used)}</span></div></button>`
+  <span class="amount"><small>${pending?'Available':left<0?(saving?'Above goal':'Over'):saving?'To save':'Remaining'}</small>${rm(pending?0:Math.abs(left))}</span></div>
+  <div class="track"><i style="width:${!pending&&used?Math.min(100,100*used/b):0}%"></i></div>
+  <div class="line"><span>${pending?'Planned':saving?'Goal':'Budget'} ${rm(pending&&active(c,planned)?budget(c,planned):b)}</span><span>${saving?'Saved':'Spent'} ${rm(used)}</span></div></button>`
  })
  $('main').innerHTML=`<section class="hero"><label>Salary balance <button data-a="salary" aria-label="Edit salary">${icon('edit')}</button></label>
- <div class="big"><small>RM</small>${rm(received-spent).slice(3)}</div>
- ${date||nextPay(month)?`<div class="payday">${cycleText(month)}${date?' · '+status:''}</div>`:''}
- <div class="stats">${[[date?'Salary':'Net pay',received],['Spent',spent],['Budget left',total-spent]].map(([t,n])=>`<div><label>${t}</label><b>${rm(n)}</b></div>`).join('')}</div></section>
- <button class="savingLink" data-a="savings">${icon('book')}<span>My savings</span><b>${rm(savings().total)}</b>${icon('right')}</button>
+ <div class="big"><small>RM</small>${rm(pending?0:received-spent).slice(3)}</div>
+ ${date||nextPay(month)?`<div class="payday">${status}</div>`:''}
+ <div class="stats">${[[date?'Salary':'Net pay',received],['Spent',spent],['Budget left',pending?0:total-spent]].map(([t,n])=>`<div><label>${t}</label><b>${rm(n)}</b></div>`).join('')}</div></section>
+ ${pending&&(!initial||waiting)?`<section class="pending"><b>${label(planned)} budget pending</b><div>${!salary()?'Import your private setup link or set your salary to activate your budgets on payday.':waiting?'Your planned amounts become available when your salary is credited.':'Waiting for the salary entry to be saved.'}</div>${!salary()?btn('setup','Import private setup link','','manage'):''}</section>`:''}
+ <button class="savingLink"  data-a="savings">${icon('book')}<span>My savings</span><b>${rm(savings().total)}</b>${icon('right')}</button>
  <h2>Budgets<button class="manage" data-a="manage">${icon('edit')}Manage categories</button></h2><section class="grid">${groups.Expense||'No expense categories yet'}</section>
  <h2>Savings<small>Excluded from spending</small></h2><section class="grid">${groups.Savings||'No savings categories yet'}</section>`
 }
@@ -347,7 +353,7 @@ document.addEventListener('click',e=>{
  case 'add':entry(k);break
  case 'edit':entry('',data.logs.find(x=>x.id===k));break
  case 'remove':pop('Delete this entry?','Your balance will update after deletion.','Delete',()=>save(d=>d.logs=d.logs.filter(l=>l.id!==k),'Entry deleted'));break
- case 'salary':pop('Edit take-home pay','Monthly salary (RM)'+money(fixed(salary()))+effective()+'<p class="hint">In 2027, salary is credited at midnight (Malaysia time) on the dates below. Each payday starts the next month’s budget. Past deposits stay unchanged.</p><div class="schedule">'+payDates.map(date=>`<small>${dayLabel(date)}</small>`).join('')+'</div>','Save',()=>amount(n=>save(d=>update(d.salary,n,salaryMonth()))));break
+ case 'salary':pop('Edit take-home pay','Monthly salary (RM)'+money(fixed(salary()))+effective()+'<p class="hint">The first payday is 30 Dec 2026 at 00:00 Malaysia time. The dates below are the 2027 paydays, also at midnight. Each payday starts the next month’s budget. Past deposits stay unchanged.</p><div class="schedule">'+payDates.slice(1).map(date=>`<small>${dayLabel(date)}</small>`).join('')+'</div>','Save',()=>amount(n=>save(d=>update(d.salary,n,salaryMonth()))));break
  case 'manage':pop('Manage categories',btn('editCat','+ Add category','','primary')+data.cats.filter(x=>active(x,month)).map(x=>btn('editCat',`<span>${esc(x.name)} · ${x.kind}</span><b>${rm(budget(x))}</b>`,x.key)).join(''));break
  case 'editCat':editCat(c);break
  case 'deleteCat':

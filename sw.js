@@ -1,4 +1,4 @@
-const prefix='blueledger-'+self.registration.scope+'-',cacheName=prefix+'v5'
+const prefix='blueledger-'+self.registration.scope+'-',cacheName=prefix+'v6'
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  try{
   const cache=await caches.open(cacheName)
